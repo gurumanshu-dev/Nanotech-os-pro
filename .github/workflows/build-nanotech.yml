@@ -10,7 +10,7 @@ jobs:
       - name: Install ARM64 Cross-Build & Image Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap debian-archive-keyring qemu-user-static binfmt-support parted dosfstools e2fsprogs squashfs-tools curl gpg xz-utils
+          sudo apt-get install -y debootstrap debian-archive-keyring qemu-user qemu-user-binfmt binfmt-support parted dosfstools e2fsprogs squashfs-tools curl gpg xz-utils
 
       - name: Create Expandable 5 GB ARM64 Disk Image
         run: |
@@ -36,7 +36,8 @@ jobs:
           D="."
           DEB_MIRROR="http://deb${D}debian${D}org/debian"
           sudo debootstrap --arch=arm64 --foreign --keyring=/usr/share/keyrings/debian-archive-keyring.gpg bookworm ~/mnt/root "$DEB_MIRROR"
-          sudo cp /usr/bin/qemu-aarch64-static ~/mnt/root/usr/bin/
+          QEMU_BIN=$(which qemu-aarch64-static || which qemu-aarch64)
+          sudo cp "$QEMU_BIN" ~/mnt/root/usr/bin/
           sudo chroot ~/mnt/root /debootstrap/debootstrap --second-stage
 
       - name: Configure Repositories (Debian, Waydroid Android, VS Code & Flathub)
