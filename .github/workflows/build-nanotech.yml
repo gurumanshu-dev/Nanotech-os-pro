@@ -70,33 +70,44 @@ jobs:
           sudo mount --bind /sys ~/mnt/root/sys
 
           cat << 'EOF' | sudo chroot ~/mnt/root /bin/bash
+          set -e
           export DEBIAN_FRONTEND=noninteractive
           D="."
+          echo "nameserver 8.8.8.8" > /etc/resolv.conf
           apt-get update
+
+          # 1. Core ARM64 Kernel, Bootloader, iOS Touch Shell & Multi-User System
           apt-get install -y \
-            linux-image-arm64 grub-efi-arm64 \
+            linux-image-arm64 grub-efi-arm64 systemd-sysv \
             phosh phosh-core phosh-mobile-settings phoc squeekboard \
             gnome-session gnome-control-center gnome-shell-common \
             papirus-icon-theme arc-theme fonts-inter fonts-noto-color-emoji \
             plymouth plymouth-themes \
             gnome-software gnome-software-plugin-flatpak flatpak \
-            waydroid code firefox-esr menulibre \
-            nautilus gnome-clocks gnome-calculator gnome-calendar \
-            gnome-contacts gnome-weather eog evince gedit vlc libreoffice \
-            accountsservice policykit-1 network-manager-gnome pulseaudio sudo
+            menulibre firefox-esr nautilus gnome-clocks gnome-calculator \
+            gnome-calendar gnome-contacts gnome-weather eog evince gedit \
+            vlc libreoffice accountsservice policykit-1 \
+            network-manager-gnome pulseaudio sudo
+
+          # 2. Install Waydroid (.apk engine) & ARM64 VS Code
+          apt-get install -y waydroid || echo "Waydroid repo skipped"
+          apt-get install -y code || echo "VS Code repo skipped"
 
           FLATHUB_URL="https://dl${D}flathub${D}org/repo/flathub${D}flatpakrepo"
           flatpak remote-add --if-not-exists flathub "$FLATHUB_URL" || true
 
+          # 3. Brand OS Identity as nanotech OS 1.0
           echo 'PRETTY_NAME="nanotech OS 1.0"' > /etc/os-release
           echo 'NAME="nanotech OS"' >> /etc/os-release
           echo 'VERSION_ID="1.0"' >> /etc/os-release
           echo 'ID=nanotech' >> /etc/os-release
           echo "nanotech" > /etc/hostname
 
-          useradd -m -s /bin/bash -G sudo,netdev,audio,video parent
+          # 4. Default Parent (Admin) Account (Password: nanotech)
+          useradd -m -s /bin/bash -G sudo,netdev,audio,video parent || true
           echo "parent:nanotech" | chpasswd
 
+          # 5. White Bottom Home Bar & HiDPI iOS Mobile Layout
           mkdir -p /etc/gtk-3.0
           cat << 'CSS' > /etc/gtk-3.0/gtk.css
           phosh-home {
@@ -126,6 +137,7 @@ jobs:
           natural-scroll = enabled
           PHOC
 
+          # 6. Pre-Pin iOS Dock, Microsoft 365 Apps, Android Settings & App Renamer
           mkdir -p /etc/dconf/db/local.d /etc/dconf/profile
           cat << 'DCONF' > /etc/dconf/db/local.d/01-nanotech-ios
           [org/gnome/desktop/interface]
@@ -192,6 +204,7 @@ jobs:
           Categories=Network;
           APP
 
+          # 7. Configure Custom nanotech OS 1.0 Bootloader Menu
           cat << 'GRUB' > /etc/default/grub
           GRUB_DEFAULT=0
           GRUB_TIMEOUT=5
