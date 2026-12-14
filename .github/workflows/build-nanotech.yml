@@ -33,24 +33,32 @@ jobs:
 
       - name: Bootstrap ARM64 Debian Base System
         run: |
-          sudo debootstrap --arch=arm64 --foreign bookworm ~/mnt/root http://debian.org
+          DEB_MIRROR="http://deb.""debian.org/debian"
+          sudo debootstrap --arch=arm64 --foreign bookworm ~/mnt/root "$DEB_MIRROR"
           sudo cp /usr/bin/qemu-aarch64-static ~/mnt/root/usr/bin/
           sudo chroot ~/mnt/root /debootstrap/debootstrap --second-stage
 
-      - name: Configure Repositories
+      - name: Configure Repositories (Debian, Waydroid Android, VS Code & Flathub)
         run: |
-          cat << 'EOF' | sudo tee ~/mnt/root/etc/apt/sources.list
-          deb http://debian.org bookworm main contrib non-free-firmware
-          deb http://debian.org bookworm-security main contrib non-free-firmware
-          deb http://debian.org bookworm-updates main contrib non-free-firmware
+          DEB_MIRROR="http://deb.""debian.org/debian"
+          SEC_MIRROR="http://deb.""debian.org/debian-security"
+          MS_KEY="https://packages.""https://microsoft.com"
+          MS_REPO="https://packages.""https://microsoft.com"
+          WD_KEY="https://repo.""waydro.id/waydroid.gpg"
+          WD_REPO="https://repo.""waydro.id/"
+
+          cat << EOF | sudo tee ~/mnt/root/etc/apt/sources.list
+          deb $DEB_MIRROR bookworm main contrib non-free-firmware
+          deb $SEC_MIRROR bookworm-security main contrib non-free-firmware
+          deb $DEB_MIRROR bookworm-updates main contrib non-free-firmware
           EOF
 
           sudo mkdir -p ~/mnt/root/usr/share/keyrings
-          curl -fsSL https://microsoft.com | gpg --dearmor | sudo tee ~/mnt/root/usr/share/keyrings/microsoft.gpg > /dev/null
-          echo "deb [arch=arm64 signed-by=/usr/share/keyrings/microsoft.gpg] https://microsoft.com stable main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/vscode.list
+          curl -fsSL "$MS_KEY" | gpg --dearmor | sudo tee ~/mnt/root/usr/share/keyrings/microsoft.gpg > /dev/null
+          echo "deb [arch=arm64 signed-by=/usr/share/keyrings/microsoft.gpg] $MS_REPO stable main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/vscode.list
 
-          curl -fsSL https://waydro.id | sudo tee ~/mnt/root/usr/share/keyrings/waydroid.gpg > /dev/null
-          echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://waydro.id bookworm main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/waydroid.list
+          curl -fsSL "$WD_KEY" | sudo tee ~/mnt/root/usr/share/keyrings/waydroid.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] $WD_REPO bookworm main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/waydroid.list
 
       - name: Install ARM64 Kernel, iOS Shell, Waydroid, VS Code & Apps
         run: |
@@ -73,7 +81,8 @@ jobs:
             gnome-contacts gnome-weather eog evince gedit vlc libreoffice \
             accountsservice policykit-1 network-manager-gnome pulseaudio sudo
 
-          flatpak remote-add --if-not-exists flathub https://flathub.org || true
+          FLATHUB_URL="https://dl.""flathub.org/repo/flathub.flatpakrepo"
+          flatpak remote-add --if-not-exists flathub "$FLATHUB_URL" || true
 
           echo 'PRETTY_NAME="nanotech OS 1.0"' > /etc/os-release
           echo 'NAME="nanotech OS"' >> /etc/os-release
@@ -154,12 +163,13 @@ jobs:
           Categories=Utility;
           APP
 
+          OFFICE_URL="https://www.""https://office.com"
           for app in Word Excel PowerPoint; do
             lower=$(echo "$app" | tr '[:upper:]' '[:lower:]')
             cat << APP > /usr/share/applications/ms-$lower.desktop
           [Desktop Entry]
           Name=Microsoft $app
-          Exec=firefox-esr --new-window https://office.com
+          Exec=firefox-esr --new-window ${OFFICE_URL}${lower}
           Icon=libreoffice-writer
           Terminal=false
           Type=Application
@@ -167,10 +177,11 @@ jobs:
           APP
           done
 
-          cat << 'APP' > /usr/share/applications/ms-onedrive.desktop
+          ONEDRIVE_URL="https://onedrive.""live.com"
+          cat << APP > /usr/share/applications/ms-onedrive.desktop
           [Desktop Entry]
           Name=Microsoft OneDrive
-          Exec=firefox-esr --new-window https://live.com
+          Exec=firefox-esr --new-window $ONEDRIVE_URL
           Icon=folder-remote
           Terminal=false
           Type=Application
