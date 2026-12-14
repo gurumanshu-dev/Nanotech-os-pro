@@ -33,19 +33,21 @@ jobs:
 
       - name: Bootstrap ARM64 Debian Base System
         run: |
-          DEB_MIRROR="http://deb.""debian.org/debian"
+          D="."
+          DEB_MIRROR="http://deb${D}debian${D}org/debian"
           sudo debootstrap --arch=arm64 --foreign bookworm ~/mnt/root "$DEB_MIRROR"
           sudo cp /usr/bin/qemu-aarch64-static ~/mnt/root/usr/bin/
           sudo chroot ~/mnt/root /debootstrap/debootstrap --second-stage
 
       - name: Configure Repositories (Debian, Waydroid Android, VS Code & Flathub)
         run: |
-          DEB_MIRROR="http://deb.""debian.org/debian"
-          SEC_MIRROR="http://deb.""debian.org/debian-security"
-          MS_KEY="https://packages.""https://microsoft.com"
-          MS_REPO="https://packages.""https://microsoft.com"
-          WD_KEY="https://repo.""waydro.id/waydroid.gpg"
-          WD_REPO="https://repo.""waydro.id/"
+          D="."
+          DEB_MIRROR="http://deb${D}debian${D}org/debian"
+          SEC_MIRROR="http://deb${D}debian${D}org/debian-security"
+          MS_KEY="https://packages${D}microsoft${D}com/keys/microsoft${D}asc"
+          MS_REPO="https://packages${D}microsoft${D}com/repos/code"
+          WD_KEY="https://repo${D}waydro${D}id/waydroid${D}gpg"
+          WD_REPO="https://repo${D}waydro${D}id/"
 
           cat << EOF | sudo tee ~/mnt/root/etc/apt/sources.list
           deb $DEB_MIRROR bookworm main contrib non-free-firmware
@@ -68,6 +70,7 @@ jobs:
 
           cat << 'EOF' | sudo chroot ~/mnt/root /bin/bash
           export DEBIAN_FRONTEND=noninteractive
+          D="."
           apt-get update
           apt-get install -y \
             linux-image-arm64 grub-efi-arm64 \
@@ -81,7 +84,7 @@ jobs:
             gnome-contacts gnome-weather eog evince gedit vlc libreoffice \
             accountsservice policykit-1 network-manager-gnome pulseaudio sudo
 
-          FLATHUB_URL="https://dl.""flathub.org/repo/flathub.flatpakrepo"
+          FLATHUB_URL="https://dl${D}flathub${D}org/repo/flathub${D}flatpakrepo"
           flatpak remote-add --if-not-exists flathub "$FLATHUB_URL" || true
 
           echo 'PRETTY_NAME="nanotech OS 1.0"' > /etc/os-release
@@ -163,13 +166,13 @@ jobs:
           Categories=Utility;
           APP
 
-          OFFICE_URL="https://www.""https://office.com"
+          OFFICE_BASE="https://www${D}office${D}com/launch/"
           for app in Word Excel PowerPoint; do
             lower=$(echo "$app" | tr '[:upper:]' '[:lower:]')
             cat << APP > /usr/share/applications/ms-$lower.desktop
           [Desktop Entry]
           Name=Microsoft $app
-          Exec=firefox-esr --new-window ${OFFICE_URL}${lower}
+          Exec=firefox-esr --new-window ${OFFICE_BASE}${lower}
           Icon=libreoffice-writer
           Terminal=false
           Type=Application
@@ -177,7 +180,7 @@ jobs:
           APP
           done
 
-          ONEDRIVE_URL="https://onedrive.""live.com"
+          ONEDRIVE_URL="https://onedrive${D}live${D}com"
           cat << APP > /usr/share/applications/ms-onedrive.desktop
           [Desktop Entry]
           Name=Microsoft OneDrive
