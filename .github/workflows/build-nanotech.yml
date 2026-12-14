@@ -37,7 +37,7 @@ jobs:
           sudo cp /usr/bin/qemu-aarch64-static ~/mnt/root/usr/bin/
           sudo chroot ~/mnt/root /debootstrap/debootstrap --second-stage
 
-      - name: Configure Repositories (Debian, Waydroid Android, VS Code & Flathub)
+      - name: Configure Repositories
         run: |
           cat << 'EOF' | sudo tee ~/mnt/root/etc/apt/sources.list
           deb http://debian.org bookworm main contrib non-free-firmware
@@ -52,23 +52,38 @@ jobs:
           curl -fsSL https://waydro.id | sudo tee ~/mnt/root/usr/share/keyrings/waydroid.gpg > /dev/null
           echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://waydro.id bookworm main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/waydroid.list
 
-      - name: Install ARM64 Kernel, iOS Shell, Waydroid (.apk), VS Code, Settings & App Renamer
+      - name: Install ARM64 Kernel, iOS Shell, Waydroid, VS Code & Apps
         run: |
           sudo mount --bind /dev ~/mnt/root/dev
           sudo mount --bind /proc ~/mnt/root/proc
           sudo mount --bind /sys ~/mnt/root/sys
 
-          cat  /etc/os-release
+          cat << 'EOF' | sudo chroot ~/mnt/root /bin/bash
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y \
+            linux-image-arm64 grub-efi-arm64 \
+            phosh phosh-core phosh-mobile-settings phoc squeekboard \
+            gnome-session gnome-control-center gnome-shell-common \
+            papirus-icon-theme arc-theme fonts-inter fonts-noto-color-emoji \
+            plymouth plymouth-themes \
+            gnome-software gnome-software-plugin-flatpak flatpak \
+            waydroid code firefox-esr menulibre \
+            nautilus gnome-clocks gnome-calculator gnome-calendar \
+            gnome-contacts gnome-weather eog evince gedit vlc libreoffice \
+            accountsservice policykit-1 network-manager-gnome pulseaudio sudo
+
+          flatpak remote-add --if-not-exists flathub https://flathub.org || true
+
+          echo 'PRETTY_NAME="nanotech OS 1.0"' > /etc/os-release
           echo 'NAME="nanotech OS"' >> /etc/os-release
           echo 'VERSION_ID="1.0"' >> /etc/os-release
           echo 'ID=nanotech' >> /etc/os-release
           echo "nanotech" > /etc/hostname
 
-          # 2. Default Parent (Admin) Account (Password: nanotech)
           useradd -m -s /bin/bash -G sudo,netdev,audio,video parent
           echo "parent:nanotech" | chpasswd
 
-          # 3. White Bottom Home Bar & HiDPI iOS Mobile Layout
           mkdir -p /etc/gtk-3.0
           cat << 'CSS' > /etc/gtk-3.0/gtk.css
           phosh-home {
@@ -98,7 +113,6 @@ jobs:
           natural-scroll = enabled
           PHOC
 
-          # 4. Pre-Pin iOS Dock, Microsoft 365 Apps, Android Settings & App Renamer
           mkdir -p /etc/dconf/db/local.d /etc/dconf/profile
           cat << 'DCONF' > /etc/dconf/db/local.d/01-nanotech-ios
           [org/gnome/desktop/interface]
@@ -118,7 +132,6 @@ jobs:
           PROFILE
           dconf update
 
-          # Android Settings Shortcut (alongside Linux Settings)
           cat << 'APP' > /usr/share/applications/android-settings.desktop
           [Desktop Entry]
           Name=Android Settings
@@ -130,7 +143,6 @@ jobs:
           Categories=Settings;
           APP
 
-          # App Renamer Shortcut
           cat << 'APP' > /usr/share/applications/nanotech-app-renamer.desktop
           [Desktop Entry]
           Name=App Renamer
@@ -142,7 +154,6 @@ jobs:
           Categories=Utility;
           APP
 
-          # Microsoft 365 Web Apps (Word, Excel, PowerPoint, OneDrive)
           for app in Word Excel PowerPoint; do
             lower=$(echo "$app" | tr '[:upper:]' '[:lower:]')
             cat << APP > /usr/share/applications/ms-$lower.desktop
@@ -166,7 +177,6 @@ jobs:
           Categories=Network;
           APP
 
-          # 5. Configure Custom nanotech OS 1.0 Bootloader Menu
           cat << 'GRUB' > /etc/default/grub
           GRUB_DEFAULT=0
           GRUB_TIMEOUT=5
