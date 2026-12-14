@@ -74,13 +74,17 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           D="."
           echo "nameserver 8.8.8.8" > /etc/resolv.conf
+
+          # Install ca-certificates first so HTTPS repos (Waydroid & VS Code) work
+          apt-get update -o Acquire::AllowInsecureRepositories=true
+          apt-get install -y --no-install-recommends --allow-unauthenticated ca-certificates gnupg curl
           apt-get update
 
           # 1. Core ARM64 Kernel, Bootloader, iOS Touch Shell & Multi-User System
           apt-get install -y --no-install-recommends \
             linux-image-arm64 grub-efi-arm64 systemd-sysv \
             phosh phosh-core phosh-mobile-settings phoc squeekboard \
-            gnome-session gnome-control-center gnome-shell-common \
+            gnome-session gnome-control-center gnome-shell-common dconf-cli \
             papirus-icon-theme arc-theme fonts-inter fonts-noto-color-emoji \
             plymouth plymouth-themes \
             gnome-software gnome-software-plugin-flatpak flatpak \
@@ -88,7 +92,7 @@ jobs:
             gnome-calendar gnome-contacts gnome-weather eog evince gedit \
             vlc libreoffice-writer libreoffice-calc libreoffice-impress \
             accountsservice policykit-1 network-manager-gnome pulseaudio sudo \
-            ca-certificates dbus-x11 xwayland
+            dbus-x11 xwayland
 
           apt-get clean
 
@@ -160,7 +164,7 @@ jobs:
           user-db:user
           system-db:local
           PROFILE
-          dconf update
+          dconf update || true
 
           cat << 'APP' > /usr/share/applications/android-settings.desktop
           [Desktop Entry]
@@ -238,4 +242,3 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nanotech-os-1.0-arm64
-          path: ~/nanotech-arm64/nanotech-os-1.0-arm64.img.xz
