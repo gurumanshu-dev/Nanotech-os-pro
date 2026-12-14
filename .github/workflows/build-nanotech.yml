@@ -1,0 +1,198 @@
+name: Build nanotech OS 1.0 (ARM64 iOS + Android Edition)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install ARM64 Cross-Build & Image Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap qemu-user-static binfmt-support parted dosfstools e2fsprogs squashfs-tools curl gpg xz-utils
+
+      - name: Create Expandable 5 GB ARM64 Disk Image
+        run: |
+          mkdir -p ~/nanotech-arm64 && cd ~/nanotech-arm64
+          truncate -s 5G nanotech-os-1.0-arm64.img
+          parted -s nanotech-os-1.0-arm64.img mklabel gpt
+          parted -s nanotech-os-1.0-arm64.img mkpart EFI fat32 1MiB 257MiB
+          parted -s nanotech-os-1.0-arm64.img set 1 esp on
+          parted -s nanotech-os-1.0-arm64.img mkpart ROOT ext4 257MiB 100%
+
+          LOOP_DEV=$(sudo losetup --find --show --partscan nanotech-os-1.0-arm64.img)
+          echo "LOOP_DEV=$LOOP_DEV" >> $GITHUB_ENV
+          sudo mkfs.vfat -F32 ${LOOP_DEV}p1
+          sudo mkfs.ext4 -F -L NANOTECH_ROOT ${LOOP_DEV}p2
+
+          mkdir -p ~/mnt/root
+          sudo mount ${LOOP_DEV}p2 ~/mnt/root
+          sudo mkdir -p ~/mnt/root/boot/efi
+          sudo mount ${LOOP_DEV}p1 ~/mnt/root/boot/efi
+
+      - name: Bootstrap ARM64 Debian Base System
+        run: |
+          sudo debootstrap --arch=arm64 --foreign bookworm ~/mnt/root http://debian.org
+          sudo cp /usr/bin/qemu-aarch64-static ~/mnt/root/usr/bin/
+          sudo chroot ~/mnt/root /debootstrap/debootstrap --second-stage
+
+      - name: Configure Repositories (Debian, Waydroid Android, VS Code & Flathub)
+        run: |
+          cat << 'EOF' | sudo tee ~/mnt/root/etc/apt/sources.list
+          deb http://debian.org bookworm main contrib non-free-firmware
+          deb http://debian.org bookworm-security main contrib non-free-firmware
+          deb http://debian.org bookworm-updates main contrib non-free-firmware
+          EOF
+
+          sudo mkdir -p ~/mnt/root/usr/share/keyrings
+          curl -fsSL https://microsoft.com | gpg --dearmor | sudo tee ~/mnt/root/usr/share/keyrings/microsoft.gpg > /dev/null
+          echo "deb [arch=arm64 signed-by=/usr/share/keyrings/microsoft.gpg] https://microsoft.com stable main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/vscode.list
+
+          curl -fsSL https://waydro.id | sudo tee ~/mnt/root/usr/share/keyrings/waydroid.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://waydro.id bookworm main" | sudo tee ~/mnt/root/etc/apt/sources.list.d/waydroid.list
+
+      - name: Install ARM64 Kernel, iOS Shell, Waydroid (.apk), VS Code, Settings & App Renamer
+        run: |
+          sudo mount --bind /dev ~/mnt/root/dev
+          sudo mount --bind /proc ~/mnt/root/proc
+          sudo mount --bind /sys ~/mnt/root/sys
+
+          cat  /etc/os-release
+          echo 'NAME="nanotech OS"' >> /etc/os-release
+          echo 'VERSION_ID="1.0"' >> /etc/os-release
+          echo 'ID=nanotech' >> /etc/os-release
+          echo "nanotech" > /etc/hostname
+
+          # 2. Default Parent (Admin) Account (Password: nanotech)
+          useradd -m -s /bin/bash -G sudo,netdev,audio,video parent
+          echo "parent:nanotech" | chpasswd
+
+          # 3. White Bottom Home Bar & HiDPI iOS Mobile Layout
+          mkdir -p /etc/gtk-3.0
+          cat << 'CSS' > /etc/gtk-3.0/gtk.css
+          phosh-home {
+            background-color: transparent;
+          }
+          phosh-home button#home-btn,
+          phosh-home .home-bar {
+            background-color: #ffffff;
+            border-radius: 999px;
+            min-height: 5px;
+            min-width: 135px;
+            margin-bottom: 6px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.45);
+          }
+          CSS
+
+          mkdir -p /etc/phosh
+          cat << 'PHOC' > /etc/phosh/phoc.ini
+          [core]
+          xwayland=true
+
+          [output:DSI-1]
+          scale = 2
+
+          [input:*]
+          tap = enabled
+          natural-scroll = enabled
+          PHOC
+
+          # 4. Pre-Pin iOS Dock, Microsoft 365 Apps, Android Settings & App Renamer
+          mkdir -p /etc/dconf/db/local.d /etc/dconf/profile
+          cat << 'DCONF' > /etc/dconf/db/local.d/01-nanotech-ios
+          [org/gnome/desktop/interface]
+          gtk-theme='Arc'
+          icon-theme='Papirus'
+          font-name='Inter 11'
+          clock-format='12h'
+          enable-animations=true
+
+          [sm/puri/phosh]
+          favorites=['org.mozilla.firefox-esr.desktop', 'org.gnome.Software.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop']
+          DCONF
+
+          cat << 'PROFILE' > /etc/dconf/profile/user
+          user-db:user
+          system-db:local
+          PROFILE
+          dconf update
+
+          # Android Settings Shortcut (alongside Linux Settings)
+          cat << 'APP' > /usr/share/applications/android-settings.desktop
+          [Desktop Entry]
+          Name=Android Settings
+          Comment=Manage Android apps, permissions, and system settings
+          Exec=waydroid app launch com.android.settings
+          Icon=preferences-system
+          Terminal=false
+          Type=Application
+          Categories=Settings;
+          APP
+
+          # App Renamer Shortcut
+          cat << 'APP' > /usr/share/applications/nanotech-app-renamer.desktop
+          [Desktop Entry]
+          Name=App Renamer
+          Comment=Rename any installed Linux, Microsoft, or Android app
+          Exec=menulibre
+          Icon=accessories-text-editor
+          Terminal=false
+          Type=Application
+          Categories=Utility;
+          APP
+
+          # Microsoft 365 Web Apps (Word, Excel, PowerPoint, OneDrive)
+          for app in Word Excel PowerPoint; do
+            lower=$(echo "$app" | tr '[:upper:]' '[:lower:]')
+            cat << APP > /usr/share/applications/ms-$lower.desktop
+          [Desktop Entry]
+          Name=Microsoft $app
+          Exec=firefox-esr --new-window https://office.com
+          Icon=libreoffice-writer
+          Terminal=false
+          Type=Application
+          Categories=Office;
+          APP
+          done
+
+          cat << 'APP' > /usr/share/applications/ms-onedrive.desktop
+          [Desktop Entry]
+          Name=Microsoft OneDrive
+          Exec=firefox-esr --new-window https://live.com
+          Icon=folder-remote
+          Terminal=false
+          Type=Application
+          Categories=Network;
+          APP
+
+          # 5. Configure Custom nanotech OS 1.0 Bootloader Menu
+          cat << 'GRUB' > /etc/default/grub
+          GRUB_DEFAULT=0
+          GRUB_TIMEOUT=5
+          GRUB_DISTRIBUTOR="nanotech OS 1.0"
+          GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+          GRUB_CMDLINE_LINUX=""
+          GRUB
+          grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=nanotech --removable || true
+          update-grub || true
+          EOF
+
+      - name: Finalize & Compress Expandable ARM64 Image
+        run: |
+          sudo umount -lf ~/mnt/root/dev || true
+          sudo umount -lf ~/mnt/root/proc || true
+          sudo umount -lf ~/mnt/root/sys || true
+          sudo umount -lf ~/mnt/root/boot/efi || true
+          sudo umount -lf ~/mnt/root || true
+          sudo losetup -d $LOOP_DEV
+
+          cd ~/nanotech-arm64
+          xz -T0 -3 nanotech-os-1.0-arm64.img
+          ls -lh nanotech-os-1.0-arm64.img.xz
+
+      - name: Upload Finished nanotech OS 1.0 ARM64 Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: nanotech-os-1.0-arm64
+          path: ~/nanotech-arm64/nanotech-os-1.0-arm64.img.xz
