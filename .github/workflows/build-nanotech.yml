@@ -12,10 +12,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y debootstrap debian-archive-keyring qemu-user qemu-user-binfmt binfmt-support parted dosfstools e2fsprogs squashfs-tools curl gpg xz-utils
 
-      - name: Create Expandable 5 GB ARM64 Disk Image
+      - name: Create Expandable 10 GB ARM64 Disk Image
         run: |
           mkdir -p ~/nanotech-arm64 && cd ~/nanotech-arm64
-          truncate -s 5G nanotech-os-1.0-arm64.img
+          truncate -s 10G nanotech-os-1.0-arm64.img
           parted -s nanotech-os-1.0-arm64.img mklabel gpt
           parted -s nanotech-os-1.0-arm64.img mkpart EFI fat32 1MiB 257MiB
           parted -s nanotech-os-1.0-arm64.img set 1 esp on
@@ -77,7 +77,7 @@ jobs:
           apt-get update
 
           # 1. Core ARM64 Kernel, Bootloader, iOS Touch Shell & Multi-User System
-          apt-get install -y \
+          apt-get install -y --no-install-recommends \
             linux-image-arm64 grub-efi-arm64 systemd-sysv \
             phosh phosh-core phosh-mobile-settings phoc squeekboard \
             gnome-session gnome-control-center gnome-shell-common \
@@ -86,12 +86,17 @@ jobs:
             gnome-software gnome-software-plugin-flatpak flatpak \
             menulibre firefox-esr nautilus gnome-clocks gnome-calculator \
             gnome-calendar gnome-contacts gnome-weather eog evince gedit \
-            vlc libreoffice accountsservice policykit-1 \
-            network-manager-gnome pulseaudio sudo
+            vlc libreoffice-writer libreoffice-calc libreoffice-impress \
+            accountsservice policykit-1 network-manager-gnome pulseaudio sudo \
+            ca-certificates dbus-x11 xwayland
+
+          apt-get clean
 
           # 2. Install Waydroid (.apk engine) & ARM64 VS Code
-          apt-get install -y waydroid || echo "Waydroid repo skipped"
-          apt-get install -y code || echo "VS Code repo skipped"
+          apt-get install -y --no-install-recommends waydroid || echo "Waydroid repo skipped"
+          apt-get install -y --no-install-recommends code || echo "VS Code repo skipped"
+          apt-get clean
+          rm -rf /var/lib/apt/lists/*
 
           FLATHUB_URL="https://dl${D}flathub${D}org/repo/flathub${D}flatpakrepo"
           flatpak remote-add --if-not-exists flathub "$FLATHUB_URL" || true
